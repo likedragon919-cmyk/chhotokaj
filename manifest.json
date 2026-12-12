@@ -1,0 +1,9 @@
+{
+  "name": "ChhotoKaj",
+  "short_name": "ChhotoKaj",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f7f1",
+  "theme_color": "#26734d",
+  "icons": []
+}

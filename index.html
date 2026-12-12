@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#26734d">
+<title>ChhotoKaj</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--green:#26734d;--bg:#f3f7f1;--ink:#24372d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px Arial,sans-serif;padding:18px;max-width:650px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center}h1{color:var(--green);margin:10px 0}
+.card{background:white;padding:17px;border-radius:18px;margin:15px 0;box-shadow:0 3px 14px #17351d0d}
+input,button,textarea{font:inherit;padding:12px;border:1px solid #d8e3d9;border-radius:10px}
+input:not([type=checkbox]),textarea{width:100%;margin:6px 0}
+button{background:var(--green);color:white;border:0;cursor:pointer}
+.row{display:flex;gap:8px}.row input{flex:1;min-width:0}.row button{white-space:nowrap}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+.day{padding:10px 2px;border-radius:9px;background:#eff4ed;cursor:pointer}
+.day.selected{background:var(--green);color:white}.day.has-task{border-bottom:3px solid #e5ad48}
+.task{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee}
+.task input{width:auto}.task span{flex:1;overflow-wrap:anywhere}.done{text-decoration:line-through;color:#999}
+.task button{padding:7px 11px;background:#a94442}.muted{color:#718074;font-size:13px}
+</style>
+</head>
+<body>
+<header><h1>🌱 ChhotoKaj</h1><span class="muted">My little helper</span></header>
+<section class="card">
+<h3>📅 My Calendar</h3>
+<input type="month" id="month">
+<div class="days" id="calendar"></div><p id="selectedDate" class="muted"></p>
+</section>
+<section class="card">
+<h3>✅ Tasks</h3>
+<div class="row"><input id="taskInput" placeholder="What do you need to do?"><button id="addBtn">Add</button></div>
+<div id="taskList"></div>
+</section>
+<section class="card">
+<h3>📝 Quick Notes</h3>
+<textarea id="notes" rows="5" placeholder="Write anything here..."></textarea>
+<p class="muted">Automatically saved on this device.</p>
+</section>
+<section class="card">
+<h3>⏰ Reminder</h3>
+<input type="text" id="reminderText" placeholder="Reminder title">
+<input type="datetime-local" id="reminderTime">
+<button id="setReminder">Set reminder</button>
+<p id="reminderStatus" class="muted">Reminder works while this app is open. Browser notification permission may be required.</p>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+let tasks=JSON.parse(localStorage.getItem('ck_tasks')||'{}');
+let selected=new Date().toLocaleDateString('en-CA');
+$('month').value=selected.slice(0,7);
+$('notes').value=localStorage.getItem('ck_notes')||'';
+$('notes').addEventListener('input',e=>localStorage.setItem('ck_notes',e.target.value));
+function save(){localStorage.setItem('ck_tasks',JSON.stringify(tasks))}
+function drawCalendar(){
+ const [y,m]=$('month').value.split('-').map(Number), first=new Date(y,m-1,1).getDay(), total=new Date(y,m,0).getDate();
+ const cal=$('calendar');cal.innerHTML=['S','M','T','W','T','F','S'].map(x=>`<div class="muted">${x}</div>`).join('');
+ for(let i=0;i<first;i++)cal.innerHTML+='<div></div>';
+ for(let d=1;d<=total;d++){let date=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`,has=tasks[date]?.length;
+ let el=document.createElement('div');el.className='day'+(date===selected?' selected':'')+(has?' has-task':'');el.textContent=d;el.onclick=()=>{selected=date;drawCalendar()};cal.append(el)}
+ $('selectedDate').textContent='Selected date: '+selected;drawTasks();
+}
+function drawTasks(){
+ const list=$('taskList');list.innerHTML='';
+ (tasks[selected]||[]).forEach((t,i)=>{
+ let row=document.createElement('div');row.className='task';
+ let cb=document.createElement('input');cb.type='checkbox';cb.checked=t.done;cb.onchange=()=>{t.done=cb.checked;save();drawTasks()};
+ let span=document.createElement('span');span.textContent=t.text;if(t.done)span.className='done';
+ let del=document.createElement('button');del.textContent='×';del.setAttribute('aria-label','Delete task');del.onclick=()=>{tasks[selected].splice(i,1);save();drawCalendar()};
+ row.append(cb,span,del);list.append(row);
+ });
+ if(!(tasks[selected]||[]).length)list.innerHTML='<p class="muted">No tasks for this date yet.</p>';
+}
+function addTask(){let v=$('taskInput').value.trim();if(!v)return;(tasks[selected]??=[]).push({text:v,done:false});$('taskInput').value='';save();drawCalendar()}
+$('addBtn').onclick=addTask;$('taskInput').addEventListener('keydown',e=>{if(e.key==='Enter')addTask()});
+$('month').addEventListener('change',()=>{selected=$('month').value+'-01';drawCalendar()});
+$('setReminder').onclick=async()=>{
+ let title=$('reminderText').value.trim()||'ChhotoKaj reminder',when=new Date($('reminderTime').value).getTime();
+ if(!when||when<=Date.now()){$('reminderStatus').textContent='Please choose a future date and time.';return}
+ if(!('Notification'in window)){$('reminderStatus').textContent='Notifications are not supported in this browser.';return}
+ let permission=Notification.permission;if(permission==='default')permission=await Notification.requestPermission();
+ if(permission!=='granted'){$('reminderStatus').textContent='Notification permission was not granted.';return}
+ const delay=when-Date.now();$('reminderStatus').textContent='Reminder set. Keep ChhotoKaj open until the reminder time.';
+ setTimeout(()=>new Notification('ChhotoKaj',{body:title}),delay);
+};
+if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+drawCalendar();
+</script>
+</body></html>
